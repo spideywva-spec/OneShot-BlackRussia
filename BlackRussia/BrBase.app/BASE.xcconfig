@@ -1,0 +1,17 @@
+CURRENT_PROJECT_VERSION = 1163
+MARKETING_VERSION = 1.107.0
+
+// Для нормальной компиляции
+CLANG_ENABLE_MODULES = YES
+
+// Отключение ассертов
+ENABLE_NS_ASSERTIONS = NO
+
+BUILD_SCHEME_NAME = RELEASE
+
+HELPSHIFT_DOMAIN = blackhubgames.helpshift.com
+HELPSHIFT_PLATFORM_ID = blackhubgames_platform_20260225105505525-b6673d29dfa9815
+HELPSHIFT_PUSH_ENABLED = YES
+
+// Optional local test overrides. This file is excluded from Git.
+#include? "HELPSHIFT_LOCAL.xcconfig"

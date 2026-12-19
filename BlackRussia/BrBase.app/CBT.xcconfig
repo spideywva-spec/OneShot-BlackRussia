@@ -1,0 +1,6 @@
+#include "BASE.xcconfig"
+
+BUILD_SCHEME_NAME = CBT
+
+HELPSHIFT_DOMAIN = blackhubgames.helpshift.com
+HELPSHIFT_PLATFORM_ID = blackhubgames_platform_20261116094049831-71acda73b0a72c1

@@ -1,0 +1,7 @@
+app_identifier("com.blackhub.bronline")
+apple_id("apple.keystore@blackhub.games")
+itc_team_id("127284097")
+team_id("3Z7XTHS5V4")
+
+# ⚙️ Fix only for Xcode 26 CLI
+ENV["DELIVER_ALTOOL_ADDITIONAL_UPLOAD_PARAMETERS"] = "--use-old-altool"
