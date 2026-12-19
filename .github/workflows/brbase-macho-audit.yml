@@ -1,0 +1,35 @@
+name: BrBase iOS Mach-O static audit
+
+on:
+  workflow_dispatch:
+    inputs:
+      app_path:
+        description: "Path to original BrBase.app in this repository"
+        required: false
+        default: "BlackRussia/BrBase.app"
+  push:
+    paths:
+      - "scripts/audit-brbase-macho.sh"
+      - ".github/workflows/brbase-macho-audit.yml"
+    branches:
+      - features/ios-client
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inspect Mach-O metadata and collect static evidence
+        run: |
+          chmod +x scripts/audit-brbase-macho.sh
+          scripts/audit-brbase-macho.sh "${{ inputs.app_path || 'BlackRussia/BrBase.app' }}" build/ios-reverse-audit
+      - name: Upload inspection report
+        uses: actions/upload-artifact@v4
+        with:
+          name: BrBase-MachO-Static-Audit-${{ github.sha }}
+          path: build/ios-reverse-audit/
+          if-no-files-found: error
