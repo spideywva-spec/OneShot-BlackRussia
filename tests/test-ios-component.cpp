@@ -1,5 +1,5 @@
 #include "../IOS/OneShotIOS.h"
-
+#include "../IOS/OneShotOverlay.h"
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -13,36 +13,25 @@ int main() {
     assert(oneshot_ios_set_feature(ONESHOT_FEATURE_WORLD_TO_SCREEN, 1) == 1);
 
     OneShotMatrix4 identity{};
-    identity.m[0] = 1.0f;
-    identity.m[5] = 1.0f;
-    identity.m[10] = 1.0f;
-    identity.m[15] = 1.0f;
-
+    identity.m[0] = identity.m[5] = identity.m[10] = identity.m[15] = 1.0f;
     OneShotVec3 screen{};
-    assert(oneshot_ios_world_to_screen(&identity, {0.0f, 0.0f, 0.0f},
-                                      1920.0f, 1080.0f, &screen) == 1);
-    assert(screen.x == 960.0f);
-    assert(screen.y == 540.0f);
-    assert(oneshot_ios_world_to_screen(&identity, {0.0f, 0.0f, 0.0f},
-                                      0.0f, 1080.0f, &screen) == 0);
-
+    assert(oneshot_ios_world_to_screen(&identity, {0,0,0}, 1920,1080,&screen) == 1);
+    assert(screen.x == 960 && screen.y == 540);
+    assert(oneshot_ios_world_to_screen(&identity, {0,0,0}, 0,1080,&screen) == 0);
     OneShotMatrix4 zero_w{};
-    assert(oneshot_ios_world_to_screen(&zero_w, {0.0f, 0.0f, 0.0f},
-                                      1920.0f, 1080.0f, &screen) == 0);
-
-    assert(oneshot_ios_world_to_screen(&identity, {NAN, 0.0f, 0.0f},
-                                       1920.0f, 1080.0f, &screen) == 0);
-    assert(oneshot_ios_world_to_screen(&identity, {0.0f, 0.0f, 0.0f},
-                                       INFINITY, 1080.0f, &screen) == 0);
-
+    assert(oneshot_ios_world_to_screen(&zero_w, {0,0,0}, 1920,1080,&screen) == 0);
+    assert(oneshot_ios_world_to_screen(&identity, {NAN,0,0}, 1920,1080,&screen) == 0);
+    assert(oneshot_ios_world_to_screen(&identity, {0,0,0}, INFINITY,1080,&screen) == 0);
     OneShotVec3 outside{};
-    assert(oneshot_ios_world_to_screen(&identity, {2.0f, 0.0f, 0.0f},
-                                       1920.0f, 1080.0f, &outside) == 0);
-    assert(outside.x > 1920.0f);
+    assert(oneshot_ios_world_to_screen(&identity, {2,0,0}, 1920,1080,&outside) == 0);
+    assert(outside.x > 1920);
 
+    OneShotOverlayEntity entity{{0,0,0.5f},{0,0,-0.5f},42};
+    OneShotOverlayPrimitive primitive{};
+    // identity matrix puts head/feet in the viewport, but top must be above bottom
+    assert(oneshot_ios_overlay_project_entity(&identity,&entity,1920,1080,&primitive) == 0);
+    assert(primitive.visible == 0);
     oneshot_ios_shutdown();
-    assert(oneshot_ios_world_to_screen(&identity, {0.0f, 0.0f, 0.0f},
-                                      1920.0f, 1080.0f, &screen) == 0);
+    assert(oneshot_ios_world_to_screen(&identity,{0,0,0},1920,1080,&screen) == 0);
     std::puts("OneShotIOS component tests passed");
-    return 0;
 }
