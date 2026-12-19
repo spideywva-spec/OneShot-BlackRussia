@@ -34,7 +34,7 @@ jobs:
       - name: Run host component tests
         run: |
           clang++ -std=c++17 -Wall -Wextra -Werror \
-            IOS/OneShotIOS.cpp tests/test-ios-component.cpp \
+            IOS/OneShotIOS.cpp IOS/OneShotOverlay.cpp tests/test-ios-component.cpp \
             -o build-ios-test
           ./build-ios-test
 
