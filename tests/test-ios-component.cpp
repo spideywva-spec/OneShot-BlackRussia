@@ -6,6 +6,7 @@
 
 int main() {
     assert(oneshot_ios_api_version() == 0x01070000u);
+    oneshot_ios_shutdown();
     assert(oneshot_ios_set_feature(ONESHOT_FEATURE_WORLD_TO_SCREEN, 1) == 0);
     assert(oneshot_ios_init() == 1);
     assert(oneshot_ios_set_feature(static_cast<OneShotFeature>(99), 1) == 0);
