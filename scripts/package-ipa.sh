@@ -36,6 +36,15 @@ plutil -replace CFBundleShortVersionString -string 1.107.0 "$APP/Info.plist"
 plutil -replace CFBundleVersion -string 1163 "$APP/Info.plist"
 plutil -replace MinimumOSVersion -string 15.0 "$APP/Info.plist"
 
+BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")"
+VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")"
+BUILD="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist")"
+MIN_IOS="$(/usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$APP/Info.plist")"
+[[ "$BUNDLE_ID" == "com.blackhub.bronline" ]]
+[[ "$VERSION" == "1.107.0" ]]
+[[ "$BUILD" == "1163" ]]
+[[ "$MIN_IOS" == "15.0" ]]
+
 EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
 BIN="$APP/$EXECUTABLE"
 if [[ ! -f "$BIN" ]]; then

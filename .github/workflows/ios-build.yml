@@ -6,7 +6,7 @@ on:
       brbase_app_path:
         description: "Repository-relative path to the original BrBase.app"
         required: false
-        default: "BrBase/BrBase.app"
+        default: "BlackRussia/BrBase.app"
   push:
     branches:
       - features/ios-client
@@ -19,7 +19,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     env:
-      APP_PATH: ${{ inputs.brbase_app_path || 'BrBase/BrBase.app' }}
+      APP_PATH: ${{ inputs.brbase_app_path || 'BlackRussia/BrBase.app' }}
 
     steps:
       - uses: actions/checkout@v4
@@ -49,6 +49,8 @@ jobs:
           set -euo pipefail
           if [[ -d "$APP_PATH" ]]; then
             echo "path=$APP_PATH" >> "$GITHUB_OUTPUT"
+          elif [[ -d "BlackRussia/BrBase.app" ]]; then
+            echo "path=BlackRussia/BrBase.app" >> "$GITHUB_OUTPUT"
           elif [[ -d "BrBase.app" ]]; then
             echo "path=BrBase.app" >> "$GITHUB_OUTPUT"
           else
@@ -100,7 +102,7 @@ jobs:
           cat > build/ipa/artifacts/BUILD-STATUS.txt <<'EOF'
           Native OneShot iOS ARM64 framework was built, but BrBase.app was not supplied.
           No IPA was created: this is not a fake or placeholder game package.
-          Add the original BrBase.app to BrBase/BrBase.app or dispatch the workflow with its
+          Add the original BrBase.app to BlackRussia/BrBase.app or dispatch the workflow with its
           repository-relative path, then rerun packaging.
           Installation also requires an Apple signing certificate and provisioning profile
           unless the destination is an ad-hoc/internal build mechanism that accepts the app.

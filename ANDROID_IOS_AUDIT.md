@@ -3,7 +3,9 @@
 ## Preserved repository assets
 
 - The Android implementation remains in place and is not renamed or replaced.
-- No original `BrBase.app` is present in this repository checkout. It must be supplied at `BrBase/BrBase.app` or by workflow input.
+- The original app bundle is preserved at `BlackRussia/BrBase.app`.
+- Linux-side metadata inspection confirms bundle ID `com.blackhub.bronline`, version `1.107.0`, build `1163`, minimum iOS `15.0`, and executable `BrBase`.
+- `file` identifies `BlackRussia/BrBase.app/BrBase` as a 64-bit Mach-O arm64 executable.
 - The packaging script refuses to build an IPA when the original app bundle is absent.
 
 ## Android dependencies found
@@ -39,7 +41,7 @@
 
 ## Not implemented or not verified
 
-- No `BrBase.app` binary or Mach-O executable was available for symbol/audit work.
+- The Mach-O executable is preserved, but no iOS disassembly/symbol map from this binary is committed or verified.
 - No iOS Black Russia offsets or Mach-O symbols were extracted.
 - ESP, skeleton, vehicle, ped, camera, player pools, and world mutations are not claimed working.
 - Android Dobby/Substrate/EGL hooks cannot be reused on iOS.
