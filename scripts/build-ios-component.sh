@@ -20,7 +20,7 @@ mkdir -p "$FRAMEWORK/Headers" "$FRAMEWORK/Modules"
   -dynamiclib \
   -framework Foundation \
   -framework UIKit \
-  -framework ObjectiveC \
+  -lobjc \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   "$ROOT/IOS/OneShotIOS.cpp" \
   "$ROOT/IOS/OneShotOverlay.cpp" \
