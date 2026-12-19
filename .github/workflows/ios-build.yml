@@ -30,6 +30,7 @@ jobs:
           xcodebuild -version
           clang++ --version
           test -f IOS/OneShotIOS.cpp
+          bash -n scripts/build-ios-component.sh scripts/build-insert-dylib.sh scripts/package-ipa.sh scripts/verify-ios-artifact.sh
 
       - name: Run host component tests
         run: |
