@@ -1,0 +1,3 @@
+#include "BASE.xcconfig"
+
+BUILD_SCHEME_NAME = DEV

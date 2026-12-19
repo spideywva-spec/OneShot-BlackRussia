@@ -1,0 +1,49 @@
+name: Import Black Russia iOS app bundle
+
+on:
+  push:
+    branches:
+      - features/ios-client
+    paths:
+      - .github/workflows/import-ios-client.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  import-app:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout OneShot-BlackRussia
+        uses: actions/checkout@v4
+        with:
+          ref: features/ios-client
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Checkout Black Russia extracted package
+        uses: actions/checkout@v4
+        with:
+          repository: spideywva-spec/Rp
+          ref: dropbox-bronline-import
+          path: _source
+          sparse-checkout: |
+            extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app
+      - name: Copy BrBase.app
+        run: |
+          mkdir -p BlackRussia
+          rm -rf BlackRussia/BrBase.app
+          cp -a _source/extracted/com.blackhub.bronline_v1.107.0_und3fined/Payload/BrBase.app BlackRussia/BrBase.app
+          test -f BlackRussia/BrBase.app/Info.plist
+          test -f BlackRussia/BrBase.app/BrBase
+          du -sh BlackRussia/BrBase.app
+      - name: Commit imported app bundle
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add BlackRussia/BrBase.app
+          if git diff --cached --quiet; then
+            echo "No app bundle changes to commit"
+          else
+            git commit -m "Import Black Russia iOS 1.107.0 app bundle"
+            git push origin HEAD:features/ios-client
+          fi

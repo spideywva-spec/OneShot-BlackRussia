@@ -1,0 +1,15 @@
+git_url("git@gitlab.blackhub.team:client/apple/BRClient_Apple_Keystore.git")
+# git_url("https://gitlab.blackhub.team:client/apple/BRClient_Apple_Keystore.git")
+
+storage_mode("git")
+
+type("appstore") # The default type, can be: appstore, adhoc, enterprise or development
+
+app_identifier(["com.blackhub.bronline", "com.blackhub.bronline.cbt", "com.blackhub.bronline.cbt1-1", "com.blackhub.bronline.cbt2", "com.blackhub.bronline.cbt2-1", "com.blackhub.bronline.cbt3", "com.blackhub.bronline.cbt3-1", "com.blackhub.bronline.test"])
+username("apple.keystore@blackhub.games") # Your Apple Developer Portal username
+keychain_password ENV['APPLE_DEVELOPER_PORTAL_PASSWORD'] # Your Apple Developer Portal password
+
+include_mac_in_profiles(true)
+force_for_new_devices(true)
+
+verbose(true)

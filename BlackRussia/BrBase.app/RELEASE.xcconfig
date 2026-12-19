@@ -1,0 +1,6 @@
+#include "BASE.xcconfig"
+
+BUILD_SCHEME_NAME = RELEASE
+
+HELPSHIFT_DOMAIN = blackhubgames.helpshift.com
+HELPSHIFT_PLATFORM_ID = blackhubgames_platform_20231201131915556-5aee8b204f74e5c

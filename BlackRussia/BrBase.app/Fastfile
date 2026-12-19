@@ -1,0 +1,529 @@
+default_platform(:ios)
+
+require "open3"
+require "uri"
+
+def xcode_build_setting(scheme, key)
+  workspace = File.expand_path(
+    "../#{ENV.fetch("XCODE_WORKSPACE")}",
+    __dir__
+  )
+
+  puts "PWD: #{Dir.pwd}"
+  puts "Workspace: #{workspace}"
+  puts "Exists: #{File.exist?(workspace) ? "✅" : "❌"}"
+
+  stdout, status = Open3.capture2(
+    "xcodebuild",
+    "-workspace", workspace,
+    "-scheme", scheme,
+    "-showBuildSettings"
+  )
+
+  puts "status: #{status}"
+  UI.user_error!("xcodebuild failed") unless status.success?
+
+  stdout.each_line do |line|
+    next unless line.include?("#{key} =")
+
+    return line.split("=", 2).last.strip
+  end
+
+  UI.user_error!("Unable to read #{key}")
+end
+
+def build_config
+  build_type = ENV["BUILD_TYPE"]
+  bundle_type = ENV["BUNDLE_TYPE"]
+
+  UI.user_error!("❌ BUILD_TYPE is not set") if build_type.to_s.empty?
+  UI.user_error!("❌ BUNDLE_TYPE is not set") if bundle_type.to_s.empty?
+
+  cfg_map = {
+    "release" => {scheme: "release", app_identifier: "com.blackhub.bronline", appstore_id: "1644102824", target: "BrBase"},
+    "cbt1" => {scheme: "cbt", app_identifier: "com.blackhub.bronline.cbt", appstore_id: "6754908462", target: "BrCBT1"},
+    "cbt2" => {scheme: "cbt2", app_identifier: "com.blackhub.bronline.cbt2", appstore_id: "6758300001", target: "BrCBT2"},
+    "cbt3" => {scheme: "cbt3", app_identifier: "com.blackhub.bronline.cbt3", appstore_id: "6798582148", target: "BrCBT3"},
+    "test" => {scheme: "test", app_identifier: "com.blackhub.bronline.test", appstore_id: nil, target: "BrTest"},
+    "payments-test" => {scheme: "payments-test", app_identifier: "com.blackhub.bronline", appstore_id: "1644102824", target: "BrPaymentsTest"},
+    "mass-test" => {scheme: "release", app_identifier: "com.blackhub.bronline", appstore_id: "1644102824", target: "BrBase", build_scheme_name: "MASS_TEST"},
+    "stage" => {scheme: "release", app_identifier: "com.blackhub.bronline", appstore_id: "1644102824", target: "BrBase", build_scheme_name: "STAGE"}
+  }
+
+  reserve_environment = {
+    "cbt1-1" => "cbt1",
+    "cbt2-1" => "cbt2",
+    "cbt3-1" => "cbt3"
+  }[build_type]
+  cfg = cfg_map[reserve_environment || build_type]
+
+  if reserve_environment
+    UI.user_error!("Reserve CBT apps require an App Store build") unless bundle_type == "appstore"
+    cfg = cfg.merge(
+      scheme: build_type,
+      configuration: "Release",
+      app_identifier: "com.blackhub.bronline.#{build_type}",
+      appstore_id: nil,
+      build_scheme_name: cfg.fetch(:scheme).upcase,
+      target: "#{cfg.fetch(:target)}-1",
+      reserve: true
+    )
+  end
+
+  UI.user_error!("❌ Unknown BUILD_TYPE: #{build_type}") unless cfg
+
+  case bundle_type
+  when "appstore"
+    cfg[:match_type] = "appstore"
+    cfg[:export_method] = "app-store"
+    cfg[:name_profile] = "match AppStore #{cfg[:app_identifier]}"
+
+  when "adhoc"
+    cfg[:match_type] = "adhoc"
+    cfg[:export_method] = "ad-hoc"
+    cfg[:name_profile] = "match AdHoc #{cfg[:app_identifier]}"
+
+  else
+    UI.user_error!("❌ Unknown BUNDLE_TYPE: #{bundle_type}")
+  end
+
+  cfg[:build_type] = build_type
+  cfg[:bundle_type] = bundle_type
+
+  cfg
+end
+
+def build_xcargs(cfg)
+  if cfg[:reserve]
+    return "RESERVE_CODE_SIGN_STYLE=Manual RESERVE_CODE_SIGN_IDENTITY='Apple Distribution' " \
+           "RESERVE_PROFILE_SPECIFIER='#{cfg[:name_profile]}'"
+  end
+
+  return nil unless cfg[:build_scheme_name]
+
+  "BUILD_SCHEME_NAME=#{cfg[:build_scheme_name]}"
+end
+
+def verify_archive_identity(cfg, xcode_archive_path)
+  expected = cfg[:build_scheme_name]
+
+  return unless expected
+
+  plist_path = Dir.glob(
+    File.join(xcode_archive_path, "Products", "Applications", "*.app", "Info.plist")
+  ).first
+
+  UI.user_error!("Info.plist not found in #{xcode_archive_path}") unless plist_path
+
+  stdout, status = Open3.capture2(
+    "/usr/libexec/PlistBuddy",
+    "-c", "Print :BuildSchemeName",
+    plist_path
+  )
+
+  actual = stdout.strip
+
+  if cfg[:reserve]
+    bundle_id, bundle_status = Open3.capture2("/usr/libexec/PlistBuddy", "-c", "Print :CFBundleIdentifier", plist_path)
+    unless bundle_status.success? && bundle_id.strip == cfg[:app_identifier]
+      UI.user_error!("Archive bundle ID #{bundle_id.strip} does not match #{cfg[:app_identifier]}")
+    end
+  end
+
+  return if status.success? && actual == expected
+
+  UI.user_error!(
+    "BuildSchemeName mismatch.\n" \
+    "Expected: #{expected}\n" \
+    "Archive: #{actual}"
+  )
+end
+
+def build_info(cfg)
+  branch_name = ENV["CI_COMMIT_REF_NAME"] || "unknown"
+  commit_hash = ENV["CI_COMMIT_SHORT_SHA"] || "local"
+  pipeline_iid = ENV["CI_PIPELINE_IID"] || "0"
+
+  marketing_version = xcode_build_setting(cfg[:scheme], "MARKETING_VERSION")
+
+  build_number = xcode_build_setting(cfg[:scheme], "CURRENT_PROJECT_VERSION")
+
+  safe_branch = branch_name.gsub(/[\/\[\]\s]+/, "-")
+
+  artifact_name = "BR{#{cfg[:build_type]}}-v#{marketing_version}.#{pipeline_iid}{#{build_number}}-[#{safe_branch}][#{commit_hash}]"
+
+  ipa_name = "#{artifact_name}.ipa"
+
+  archive_name = "#{artifact_name}.xcarchive"
+
+  dsym_name = "#{artifact_name}.app.dSYM.zip"
+
+  {
+    marketing_version: marketing_version,
+    build_number: build_number,
+    branch_name: branch_name,
+    commit_hash: commit_hash,
+    pipeline_iid: pipeline_iid,
+    artifact_name: artifact_name,
+    ipa_name: ipa_name,
+    archive_name: archive_name,
+    dsym_name: dsym_name
+  }
+end
+
+def verify_versions(marketing_version, build_number)
+  expected_build = ENV["CI_CODE_VERSION_FROM_TAG"]
+  expected_version = ENV["CI_APP_NAME_FROM_TAG"]
+
+  if expected_build && expected_build != build_number
+    UI.user_error!(
+      "CURRENT_PROJECT_VERSION mismatch.\n" \
+      "Tag: #{expected_build}\n" \
+      "Project: #{build_number}"
+    )
+  end
+
+  if expected_version && expected_version != marketing_version
+    UI.user_error!(
+      "MARKETING_VERSION mismatch.\n" \
+      "Tag: #{expected_version}\n" \
+      "Project: #{marketing_version}"
+    )
+  end
+end
+
+require "fileutils"
+
+def artifacts_dir
+  ENV["ARTIFACTS_TO_UPLOAD_DIR"] || "./build/artifacts"
+end
+
+def prepare_artifacts_dir
+  %w[
+    dsym
+    logs
+  ].each do |dir|
+    FileUtils.mkdir_p(File.join(artifacts_dir, dir))
+  end
+end
+
+def archive_path(cfg)
+  job_id = ENV["CI_JOB_ID"] || Process.pid.to_s
+
+  File.join(
+    "/tmp",
+    "archive",
+    "BR-#{cfg[:build_type]}-#{job_id}.xcarchive"
+  )
+end
+
+def collect_dsym(dsym_name)
+  dsym = lane_context[SharedValues::DSYM_OUTPUT_PATH]
+
+  return unless dsym
+  return unless File.exist?(dsym)
+
+  FileUtils.cp(
+    dsym,
+    File.join(artifacts_dir, "dsym", dsym_name)
+  )
+
+  puts "📦 Collected dSYM: #{File.basename(dsym)}"
+end
+
+# For security purposes, a temporary Keychain is used, which is created before the build and deleted after.
+def delete_temp_keychain(name)
+  puts "🚀 delete_keychain START name: #{name}"
+  keychains = `security list-keychains -d user`.split("\n")
+  if keychains.any? { |k| k.include?("#{name}-db") }
+    delete_keychain(name: name)
+  end
+end
+
+def create_temp_keychain(name, password)
+  puts "🚀 create_keychain START name: #{name}"
+  create_keychain(
+    name: name,
+    password: password,
+    unlock: true,
+    default_keychain: true,
+    timeout: 3600
+  )
+end
+
+# Deletes the Keychain if it already exists and creates a new temporary Keychain for working with certificates.
+def ensure_temp_keychain(name, password)
+  puts "🚀 ensure_temp_keychain START name: #{name}"
+  delete_temp_keychain(name)
+  begin
+    create_temp_keychain(name, password)
+  rescue => e
+    puts "⚠️ Error creating keychain: #{e.message}"
+  end
+end
+
+def cleanup(keychain_name, archive = nil)
+  archive_paths = [
+    archive,
+    lane_context[SharedValues::XCODEBUILD_ARCHIVE]
+  ].compact.uniq
+
+  archive_paths.each do |xcode_archive_path|
+    if File.expand_path(xcode_archive_path).start_with?("/tmp/archive/")
+      puts "🚀 delete_xcode_archive: removing #{xcode_archive_path}"
+      FileUtils.rm_rf(xcode_archive_path)
+    end
+  end
+
+  delete_temp_keychain(keychain_name)
+end
+
+def move_artifacts(glob, target_dir)
+  destination = File.join(artifacts_dir, target_dir)
+
+  FileUtils.mkdir_p(destination)
+
+  Dir.glob(File.join(artifacts_dir, glob)).each do |file|
+    FileUtils.mv(
+      file,
+      File.join(destination, File.basename(file))
+    )
+
+    puts "📦 Moved #{File.basename(file)} -> #{target_dir}"
+  end
+end
+
+platform :ios do
+
+  # Synchronizes certificates for development and appstore. The readonly: true parameter means certificates are simply downloaded without being generated.
+  desc "Get certificates"
+  lane :certificates do
+    sync_code_signing(
+      type: "development",
+      app_identifier: build_config[:app_identifier],
+      force_for_new_devices: true,
+      readonly: true
+    )
+
+    # You can repeat the sync_code_signing with other types of certificates such as appstore and adhoc.
+    sync_code_signing(
+      type: "appstore",
+      app_identifier: build_config[:app_identifier],
+      readonly: true
+    )
+  end
+
+  # Generate new certificates, readonly: false, which allows creating new certificates.
+  desc "Generate new certificates"
+  lane :generate_new_certificates do
+    sync_code_signing(
+      type: "development",
+      app_identifier: build_config[:app_identifier],
+      force_for_new_devices: true,
+      readonly: false
+    )
+
+    # You can repeat the sync_code_signing with other types of certificates such as appstore and adhoc
+  end
+
+  lane :closed_beta do
+
+    puts "🚀 ensure_temp_keychain START"
+
+    cfg = build_config
+
+    puts "Scheme: #{cfg[:scheme]}"
+
+    info = build_info(cfg)
+
+    verify_versions(
+      info[:marketing_version],
+      info[:build_number]
+    )
+
+    puts "🚀 Marketing version: #{info[:marketing_version]}"
+    puts "🚀 Build number: #{info[:build_number]}"
+    puts "🚀 Branch name: #{info[:branch_name]}"
+    puts "🚀 Commit hash: #{info[:commit_hash]}"
+    puts "🚀 Pipeline iid: #{info[:pipeline_iid]}"
+    puts "🚀 Artifact name: #{info[:artifact_name]}"
+    puts "🚀 IPA name: #{info[:ipa_name]}"
+    puts "🚀 Archive name: #{info[:archive_name]}"
+    puts "🚀 dSYM name: #{info[:dsym_name]}"
+
+    prepare_artifacts_dir
+
+    branch_name  = ENV["CI_COMMIT_REF_NAME"] || "unknown"
+    commit_hash  = ENV["CI_COMMIT_SHORT_SHA"] || "local"
+    ci_pipeline_id = ENV["CI_PIPELINE_ID"] || "0"
+
+    puts "🚀 Running CI build"
+    puts "   ➤ Build type: #{cfg[:build_type]}"
+    puts "   ➤ Branch: #{branch_name}"
+    puts "   ➤ Commit: #{commit_hash}"
+    puts "   ➤ ci_pipeline_id: #{ci_pipeline_id}"
+    puts "   ➤ Scheme: #{cfg[:scheme]}"
+    puts "   ➤ Match type: #{cfg[:match_type]}"
+    puts "   ➤ app_identifier: #{cfg[:app_identifier]}"
+    puts "   ➤ appstore_id: #{cfg[:appstore_id]}"
+    puts "   ➤ name_profile: #{cfg[:name_profile]}"
+    $stdout.flush
+
+    puts "🚀 ensure_temp_keychain START"
+
+    keychain_name = "blackrussia-#{ENV['CI_PIPELINE_ID']}"
+    keychain_password = ENV['KEYCHAIN_PASSWORD']
+    ensure_temp_keychain(keychain_name, keychain_password)
+
+    puts "🚀 app_store_connect_api_key START"
+
+    # An API key is configured to interact with App Store Connect.
+    app_store_connect_api_key(
+      key_id: ENV['APP_STORE_CONNECT_API_KEY_KEY_ID'],
+      issuer_id: ENV['APP_STORE_CONNECT_API_KEY_ISSUER_ID'],
+      is_key_content_base64: ENV['APP_STORE_CONNECT_API_KEY_IS_KEY_CONTENT_BASE64'],
+      duration: 1200,
+      in_house: false
+    )
+
+    if cfg[:reserve]
+      app = Spaceship::ConnectAPI::App.find(cfg[:app_identifier])
+      UI.user_error!("App Store Connect app not found for #{cfg[:app_identifier]}") unless app
+      cfg[:appstore_id] = app.id
+    end
+
+    puts "🚀 match START"
+
+    # Provisioning profiles for App Store or Ad-Hoc are loaded.
+    match(
+      type: cfg[:match_type],
+      app_identifier: cfg[:app_identifier],
+      readonly: true, # Disable profile updates
+      force: false, # We do not force loading new profiles
+      keychain_name: keychain_name,
+      keychain_password: keychain_password
+    )
+
+    puts "🚀 clean_install START"
+
+    branch_name = ENV['BRANCH_NAME'] || 'default-branch'
+    derived_data_path = ENV['DERIVED_DATA_PATH'] || 'default-derived-data-path'
+    is_appstore = cfg[:match_type] == "appstore"
+    xcode_archive_path = archive_path(cfg)
+
+    puts "🚀 build_app START - #{branch_name}"
+    puts "🚀 derived_data_path - #{derived_data_path}"
+
+    begin
+      unless cfg[:reserve]
+        puts "🚀 update_code_signing_settings START"
+        update_code_signing_settings(
+          use_automatic_signing: false,
+          path: "reblackrussia.xcodeproj",
+          code_sign_identity: "Apple Distribution",
+          team_id: "3Z7XTHS5V4",
+          profile_name: cfg[:name_profile],
+          bundle_identifier: cfg[:app_identifier],
+          targets: [cfg[:target]]
+        )
+      end
+
+      # Starting the build
+      if is_appstore
+        ipa_path = build_app(
+          workspace: "reblackrussia.xcworkspace",
+          scheme: cfg[:scheme],
+          configuration: cfg[:configuration],
+          clean: true,
+          silent: false,
+          sdk: "iphoneos",
+          verbose: true,
+          derived_data_path: derived_data_path,
+          xcargs: build_xcargs(cfg),
+          export_method: cfg[:export_method],
+          export_options: {
+            provisioningProfiles: {
+              cfg[:app_identifier] => cfg[:name_profile]
+            }
+          },
+          output_directory: artifacts_dir,
+          output_name: info[:ipa_name],
+          buildlog_path: File.join(artifacts_dir, "logs"),
+          archive_path: xcode_archive_path
+        )
+
+        verify_archive_identity(cfg, xcode_archive_path)
+
+        move_artifacts("*.dSYM.zip", "dsym")
+        collect_dsym(info[:dsym_name])
+
+        puts "🚀 Uploading to App Store Connect app id: #{cfg[:appstore_id]} (bundle: #{cfg[:app_identifier]})"
+
+        begin
+          # Uploads .ipa to TestFlight.
+          result = pilot(
+            app_identifier: cfg[:app_identifier],
+            apple_id: cfg[:appstore_id],
+            skip_waiting_for_build_processing: true,
+            skip_submission: true,
+            distribute_external: false,
+            notify_external_testers: false,
+            ipa: ipa_path
+          )
+          puts "✅ The build has been successfully uploaded to TestFlight: #{result}"
+        rescue => e
+          puts "❌ Error uploading build to TestFlight: #{e.message}"
+          raise
+        end
+      else
+        skip_package_ipa = ENV["SKIP_PACKAGE_IPA"] == "true"
+        puts "Skipping IPA packaging: #{skip_package_ipa}"
+        export_options = {
+          signingStyle: "manual",
+          provisioningProfiles: {
+            cfg[:app_identifier] => cfg[:name_profile]
+          }
+        }
+        artifact_url = [
+          ENV.fetch("ARTIFACTORY_URL", "https://artifactory.blackhub.team"),
+          "artifactory",
+          ENV.fetch("ARTIFACTORY_BUCKET", "BlackHub_BlackRussia_Client_Apple"),
+          ENV.fetch("ARTIFACTORY_PATH", info[:branch_name]),
+          URI.encode_www_form_component(info[:ipa_name])
+        ].join("/")
+
+        export_options[:manifest] = {
+          "appURL" => artifact_url,
+          "displayImageURL" => "https://blackrussia.online/img/br-adhoc-icon.png",
+          "fullSizeImageURL" => "https://blackrussia.online/img/br-adhoc-icon.png"
+        }
+        build_app(
+          workspace: "reblackrussia.xcworkspace",
+          scheme: cfg[:scheme],
+          clean: true,
+          silent: false,
+          sdk: "iphoneos",
+          verbose: true,
+          derived_data_path: derived_data_path,
+          xcargs: build_xcargs(cfg),
+          export_method: cfg[:export_method],
+          export_options: export_options,
+          export_xcargs: "-allowProvisioningUpdates",
+          skip_package_ipa: skip_package_ipa,
+          output_directory: artifacts_dir,
+          output_name: info[:ipa_name],
+          buildlog_path: File.join(artifacts_dir, "logs"),
+          archive_path: xcode_archive_path
+        )
+
+        verify_archive_identity(cfg, xcode_archive_path)
+
+        move_artifacts("*.dSYM.zip", "dsym")
+        collect_dsym(info[:dsym_name])
+        puts "🚀 build_app END"
+      end
+    ensure
+      cleanup(keychain_name, xcode_archive_path)
+    end
+  end
+end
