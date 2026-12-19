@@ -57,6 +57,11 @@ jobs:
             echo "path=" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Build pinned Mach-O load-command tool
+        if: steps.app.outputs.path != ''
+        run: |
+          bash scripts/build-insert-dylib.sh build/tools/insert_dylib
+
       - name: Import signing assets
         if: steps.app.outputs.path != ''
         env:
@@ -77,20 +82,18 @@ jobs:
           security import build-signing.p12 -k build.keychain -P "$P12_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -s -k ci build.keychain
 
-      - name: Package IPA
+      - name: Package IPA with framework autoload
         if: steps.app.outputs.path != ''
         env:
           PROVISIONING_PROFILE: ${{ github.workspace }}/build-profile.mobileprovision
           SIGNING_IDENTITY: ${{ secrets.IOS_SIGNING_IDENTITY }}
+          INSERT_DYLIB_TOOL: ${{ github.workspace }}/build/tools/insert_dylib
         run: |
           set -euo pipefail
-          PROFILE_ARG=""
           if [[ -n "${SIGNING_IDENTITY:-}" && -f "$PROVISIONING_PROFILE" ]]; then
-            export SIGNING_IDENTITY
-            export PROVISIONING_PROFILE
+            export SIGNING_IDENTITY PROVISIONING_PROFILE
           else
-            unset SIGNING_IDENTITY
-            unset PROVISIONING_PROFILE
+            unset SIGNING_IDENTITY PROVISIONING_PROFILE
           fi
           bash scripts/package-ipa.sh "${{ steps.app.outputs.path }}" build/ipa build/ios/OneShotIOS.framework
           bash scripts/verify-ios-artifact.sh build/ipa/Payload/BrBase.app build/ios/OneShotIOS.framework
@@ -103,8 +106,12 @@ jobs:
             echo ""
             echo "- App bundle: ${{ steps.app.outputs.path }}"
             echo "- Framework: arm64"
+            echo "- Mach-O autoload: ${{ steps.app.outputs.path != '' && 'attempted' || 'not run' }}"
             echo "- IPA: $([[ -f build/ipa/BrBase.ipa ]] && echo 'created' || echo 'not created')"
             echo "- Signing: $([[ -f build/ipa/artifacts/signing.txt ]] && cat build/ipa/artifacts/signing.txt || echo 'not evaluated')"
+            if [[ -f build/ipa/artifacts/runtime-linkage.txt ]]; then
+              cat build/ipa/artifacts/runtime-linkage.txt
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Create missing-source report
@@ -113,11 +120,10 @@ jobs:
           mkdir -p build/ipa/artifacts
           cat > build/ipa/artifacts/BUILD-STATUS.txt <<'EOF'
           Native OneShot iOS ARM64 framework was built, but BrBase.app was not supplied.
-          No IPA was created: this is not a fake or placeholder game package.
+          No IPA was created: this is not a placeholder game package.
           Add the original BrBase.app to BlackRussia/BrBase.app or dispatch the workflow with its
           repository-relative path, then rerun packaging.
-          Installation also requires an Apple signing certificate and provisioning profile
-          unless the destination is an ad-hoc/internal build mechanism that accepts the app.
+          Installation requires signing with a certificate and matching provisioning profile.
           EOF
 
       - name: Upload build artifacts
