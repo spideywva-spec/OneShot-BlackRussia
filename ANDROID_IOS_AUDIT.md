@@ -79,3 +79,12 @@ Installation requires Apple signing and a matching provisioning profile. Secrets
 - IPA verification requires arm64 for both app and framework, expected bundle metadata, framework presence, and a valid signature when a real signing identity is present. It does not claim runtime linkage until the BrBase Mach-O exposes verified symbols.
 - Security finding: the imported app Info.plist contains a credential-like CDN field. Because the repository is public, treat that value as exposed and rotate it with the service owner. The original app bundle is left untouched; do not copy the credential into new source files, logs, or documentation. Packaging must not be represented as security-clean until this is remediated.
 - No Android game hook, RakNet/RPC hook, Metal rendering callback, ESP, skeleton, player/world mutation, or gameplay feature is verified on iOS. These remain explicitly unimplemented.
+
+
+## Native floating menu prototype (2026-12-20)
+
+- Added `IOS/OneShotFloatingMenu.mm`: UIKit floating `OS` bubble, drag gesture, in-game-style panel, and placeholder feature rows.
+- Added the source to `scripts/build-ios-component.sh` and linked UIKit/Objective-C runtime.
+- Framework constructor requests the floating menu when the framework is loaded into an active BrBase process.
+- Current toggles are disabled placeholders; this is UI-only and does not activate Android cheat logic.
+- **Not yet integrated into BrBase executable:** `scripts/package-ipa.sh` currently copies the framework into `BrBase.app/Frameworks` but does not add an `LC_LOAD_DYLIB` command to the `BrBase` Mach-O. The stock app therefore will not load the framework just because it is present. No working overlay-in-game IPA is claimed until the app executable is patched/linked, re-signed, and runtime tested.
