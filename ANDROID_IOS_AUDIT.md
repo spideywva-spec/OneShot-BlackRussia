@@ -88,3 +88,14 @@ Installation requires Apple signing and a matching provisioning profile. Secrets
 - Framework constructor requests the floating menu when the framework is loaded into an active BrBase process.
 - Current toggles are disabled placeholders; this is UI-only and does not activate Android cheat logic.
 - **Not yet integrated into BrBase executable:** `scripts/package-ipa.sh` currently copies the framework into `BrBase.app/Frameworks` but does not add an `LC_LOAD_DYLIB` command to the `BrBase` Mach-O. The stock app therefore will not load the framework just because it is present. No working overlay-in-game IPA is claimed until the app executable is patched/linked, re-signed, and runtime tested.
+
+
+## Runtime overlay packaging update (2026-12-20)
+
+- The iOS packaging path now adds an explicit `LC_LOAD_DYLIB` dependency for `@rpath/OneShotIOS.framework/OneShotIOS` and ensures `@executable_path/Frameworks` is present in the app's rpaths.
+- The packaging step operates on a copy of `BrBase.app`; the repository's original app bundle is not edited in place.
+- The build refuses to modify an encrypted Mach-O executable (`cryptid != 0`) rather than emitting a predictably non-working IPA.
+- The verification script checks the embedded framework, Mach-O load command, rpath, ARM64 architecture, and encryption state.
+- The floating menu now uses a touch-through window outside its own controls and adapts its panel position to landscape/portrait screen bounds.
+- Only the two native API switches (overlay API and world-to-screen API) are functional. ESP, vehicle ESP, aim assist, flight, invulnerability, and teleport remain marked `NOT LINKED`: no verified iOS game bridge, offsets, or safe host callbacks are present. No gameplay feature is claimed to work.
+- An IPA without a valid Apple signing identity and provisioning profile remains unsigned and is not installable as-is on a normal iOS device.
