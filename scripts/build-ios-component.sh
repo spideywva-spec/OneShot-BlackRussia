@@ -21,6 +21,7 @@ mkdir -p "$FRAMEWORK/Headers" "$FRAMEWORK/Modules"
   -framework Foundation \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   "$ROOT/IOS/OneShotIOS.cpp" \
+  "$ROOT/IOS/OneShotOverlay.cpp" \
   -o "$FRAMEWORK/OneShotIOS"
 
 cp "$ROOT/IOS/OneShotIOS.h" "$FRAMEWORK/Headers/"
