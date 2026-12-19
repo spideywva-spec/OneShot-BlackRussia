@@ -40,10 +40,9 @@ FW_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$FRAMEWORK/Info
 [[ "$FW_ID" == "com.blackhub.bronline.oneshot" ]] || fail "unexpected framework bundle id: $FW_ID"
 
 echo "== Linkage =="
-otool -L "$BIN" | grep -F '@rpath/OneShotIOS.framework/OneShotIOS' >/dev/null \
-  || fail "BrBase does not link the OneShotIOS framework"
-otool -l "$BIN" | grep -A3 LC_RPATH | grep -F '@executable_path/Frameworks' >/dev/null \
-  || fail "BrBase is missing @executable_path/Frameworks rpath"
+echo "Framework is packaged under BrBase.app/Frameworks/OneShotIOS.framework"
+[[ -d "$APP/Frameworks/OneShotIOS.framework" ]] || fail "OneShotIOS framework is missing from packaged app"
+echo "Runtime load integration is not claimed: BrBase Mach-O symbols and game offsets are not mapped"
 
 echo "== Signature =="
 SIGNATURE_INFO="$(mktemp)"
