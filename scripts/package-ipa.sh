@@ -64,8 +64,20 @@ if [[ ! -f "$BIN" ]]; then
   exit 44
 fi
 
-install_name_tool -add_rpath "@executable_path/Frameworks" "$BIN" 2>/dev/null || true
-install_name_tool -add_dylib "@rpath/OneShotIOS.framework/OneShotIOS" "$BIN" 2>/dev/null || true
+if ! otool -l "$BIN" | grep -A3 LC_RPATH | grep -F '@executable_path/Frameworks' >/dev/null; then
+  if ! install_name_tool -add_rpath "@executable_path/Frameworks" "$BIN"; then
+    echo "ERROR: unable to add Frameworks rpath to app executable." >&2
+    otool -l "$BIN" | grep -A3 LC_RPATH || true
+    exit 47
+  fi
+fi
+if ! otool -L "$BIN" | grep -F '@rpath/OneShotIOS.framework/OneShotIOS' >/dev/null; then
+  if ! install_name_tool -add_dylib "@rpath/OneShotIOS.framework/OneShotIOS" "$BIN"; then
+    echo "ERROR: unable to add OneShotIOS framework load dependency to app executable." >&2
+    otool -L "$BIN" >&2
+    exit 48
+  fi
+fi
 
 find "$APP" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$OUT/artifacts/BrBase-app-tree.sha256"
 shasum -a 256 "$BIN" > "$OUT/artifacts/BrBase-executable.sha256"
