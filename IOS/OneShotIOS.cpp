@@ -101,7 +101,6 @@ extern "C" int oneshot_ios_world_to_screen(const OneShotMatrix4 *projection_view
 extern "C" OneShotImageInfo oneshot_ios_main_image_info(void) {
     OneShotImageInfo result{};
 #if defined(__APPLE__)
-    const uint32_t image_count = _dyld_image_count();
     const char *name = _dyld_get_image_name(0);
     if (name) {
         std::snprintf(result.name, sizeof(result.name), "%s", name);
