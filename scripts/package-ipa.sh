@@ -22,6 +22,18 @@ find "$APP_SOURCE" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$OUT/ar
 cp -a "$APP_SOURCE" "$OUT/Payload/BrBase.app"
 APP="$OUT/Payload/BrBase.app"
 
+SOURCE_EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP_SOURCE/Info.plist")"
+SOURCE_BIN="$APP_SOURCE/$SOURCE_EXECUTABLE"
+if [[ ! -f "$SOURCE_BIN" ]]; then
+  echo "ERROR: source app executable not found: $SOURCE_BIN" >&2
+  exit 44
+fi
+SOURCE_ARCHS="$(lipo -archs "$SOURCE_BIN")"
+[[ " $SOURCE_ARCHS " == *" arm64 "* ]] || {
+  echo "ERROR: source app executable is not arm64: $SOURCE_ARCHS" >&2
+  exit 46
+}
+
 if [[ ! -d "$FRAMEWORK" ]]; then
   echo "ERROR: OneShotIOS.framework is missing: $FRAMEWORK" >&2
   exit 43

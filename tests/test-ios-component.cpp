@@ -1,6 +1,7 @@
 #include "../IOS/OneShotIOS.h"
 
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 
 int main() {
@@ -27,6 +28,16 @@ int main() {
     OneShotMatrix4 zero_w{};
     assert(oneshot_ios_world_to_screen(&zero_w, {0.0f, 0.0f, 0.0f},
                                       1920.0f, 1080.0f, &screen) == 0);
+
+    assert(oneshot_ios_world_to_screen(&identity, {NAN, 0.0f, 0.0f},
+                                       1920.0f, 1080.0f, &screen) == 0);
+    assert(oneshot_ios_world_to_screen(&identity, {0.0f, 0.0f, 0.0f},
+                                       INFINITY, 1080.0f, &screen) == 0);
+
+    OneShotVec3 outside{};
+    assert(oneshot_ios_world_to_screen(&identity, {2.0f, 0.0f, 0.0f},
+                                       1920.0f, 1080.0f, &outside) == 0);
+    assert(outside.x > 1920.0f);
 
     oneshot_ios_shutdown();
     assert(oneshot_ios_world_to_screen(&identity, {0.0f, 0.0f, 0.0f},

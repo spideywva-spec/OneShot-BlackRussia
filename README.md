@@ -94,6 +94,18 @@ adb install -r out.apk
 
 ---
 
+# iOS-порт
+
+Ветка `features/ios-client` содержит отдельный нативный `OneShotIOS.framework` для iOS arm64, исходный `.app`-bundle `BrBase.app` и macOS workflow для сборки IPA.
+
+- Android `.so`, JNI, EGL и Dobby-код не переименовываются и не копируются как iOS-библиотеки.
+- Реализованы нативная инициализация, feature-gating, world-to-screen математика и чтение образа Mach-O.
+- Оффсеты, игровые пулы, RakNet/RPC-пакеты и Metal overlay для iOS не заявлены как проверенные.
+- Несколько подписанный IPA требует Apple signing certificate и provisioning profile.
+- Детальный аудит находится в [`ANDROID_IOS_AUDIT.md`](ANDROID_IOS_AUDIT.md).
+
+---
+
 # ⚠️ Disclaimer
 
 Форк для образовательных целей. Оффсеты актуальны для клиента **16.116.0** — при обновлении игры часть придётся пересобрать (рантайм-дискавери часть переживёт само).

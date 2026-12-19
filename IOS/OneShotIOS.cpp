@@ -1,11 +1,13 @@
 #include "OneShotIOS.h"
 
 #include <atomic>
+#include <cmath>
 #include <cstdio>
 #include <mutex>
 
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
+#include <mach-o/loader.h>
 #endif
 
 namespace {
@@ -18,8 +20,16 @@ bool world_to_screen(const OneShotMatrix4 &matrix,
                      float viewport_width,
                      float viewport_height,
                      OneShotVec3 &screen) {
-    if (viewport_width <= 0.0f || viewport_height <= 0.0f) {
+    if (!std::isfinite(viewport_width) || !std::isfinite(viewport_height) ||
+        viewport_width <= 0.0f || viewport_height <= 0.0f ||
+        !std::isfinite(world.x) || !std::isfinite(world.y) ||
+        !std::isfinite(world.z)) {
         return false;
+    }
+    for (const float value : matrix.m) {
+        if (!std::isfinite(value)) {
+            return false;
+        }
     }
 
     const float x = matrix.m[0] * world.x + matrix.m[4] * world.y +
@@ -31,7 +41,7 @@ bool world_to_screen(const OneShotMatrix4 &matrix,
     const float w = matrix.m[3] * world.x + matrix.m[7] * world.y +
                     matrix.m[11] * world.z + matrix.m[15];
 
-    if (w == 0.0f) {
+    if (!std::isfinite(w) || std::fabs(w) < 1e-7f) {
         return false;
     }
 
@@ -91,11 +101,36 @@ extern "C" int oneshot_ios_world_to_screen(const OneShotMatrix4 *projection_view
 extern "C" OneShotImageInfo oneshot_ios_main_image_info(void) {
     OneShotImageInfo result{};
 #if defined(__APPLE__)
+    const uint32_t image_count = _dyld_image_count();
     const char *name = _dyld_get_image_name(0);
     if (name) {
         std::snprintf(result.name, sizeof(result.name), "%s", name);
     }
-    result.image_address = reinterpret_cast<uintptr_t>(_dyld_get_image_header(0));
+    const mach_header_64 *header =
+        reinterpret_cast<const mach_header_64 *>(_dyld_get_image_header(0));
+    if (header) {
+        result.image_address =
+            reinterpret_cast<uintptr_t>(header) + _dyld_get_image_vmaddr_slide(0);
+        const uint8_t *cursor = reinterpret_cast<const uint8_t *>(header) +
+                                sizeof(mach_header_64);
+        for (uint32_t index = 0; index < header->ncmds; ++index) {
+            const load_command *command =
+                reinterpret_cast<const load_command *>(cursor);
+            if (command->cmd == LC_SEGMENT_64) {
+                const segment_command_64 *segment =
+                    reinterpret_cast<const segment_command_64 *>(cursor);
+                result.image_size += static_cast<uint64_t>(segment->vmsize);
+                if (segment->segname[0] == '_' && segment->segname[1] == '_' &&
+                    segment->segname[2] == 'T' && segment->segname[3] == 'E' &&
+                    segment->segname[4] == 'X' && segment->segname[5] == 'T') {
+                    result.text_address =
+                        segment->vmaddr + _dyld_get_image_vmaddr_slide(0);
+                    result.text_size = static_cast<uint64_t>(segment->vmsize);
+                }
+            }
+            cursor += command->cmdsize;
+        }
+    }
 #endif
     return result;
 }
@@ -103,3 +138,10 @@ extern "C" OneShotImageInfo oneshot_ios_main_image_info(void) {
 extern "C" uint32_t oneshot_ios_api_version(void) {
     return 0x01070000u;
 }
+
+#if defined(__APPLE__)
+__attribute__((constructor))
+static void oneshot_ios_framework_init(void) {
+    oneshot_ios_init();
+}
+#endif

@@ -95,6 +95,18 @@ jobs:
           bash scripts/package-ipa.sh "${{ steps.app.outputs.path }}" build/ipa build/ios/OneShotIOS.framework
           bash scripts/verify-ios-artifact.sh build/ipa/Payload/BrBase.app build/ios/OneShotIOS.framework
 
+      - name: Add build summary
+        if: always()
+        run: |
+          {
+            echo "## OneShot iOS build"
+            echo ""
+            echo "- App bundle: ${{ steps.app.outputs.path }}"
+            echo "- Framework: arm64"
+            echo "- IPA: $([[ -f build/ipa/BrBase.ipa ]] && echo 'created' || echo 'not created')"
+            echo "- Signing: $([[ -f build/ipa/artifacts/signing.txt ]] && cat build/ipa/artifacts/signing.txt || echo 'not evaluated')"
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Create missing-source report
         if: steps.app.outputs.path == ''
         run: |
