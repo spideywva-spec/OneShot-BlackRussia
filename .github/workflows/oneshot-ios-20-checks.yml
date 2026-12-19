@@ -1,0 +1,89 @@
+name: OneShot iOS Port - 20 Source Diagnostics
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [features/ios-client]
+    paths:
+      - '**/*.cpp'
+      - '**/*.h'
+      - '**/*.hpp'
+      - '**/*.c'
+      - '**/*.mk'
+      - '**/*.yml'
+      - '**/*.yaml'
+      - 'scripts/**'
+      - '.github/workflows/oneshot-ios-20-checks.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    name: "Check ${{ matrix.id }} — ${{ matrix.title }}"
+    runs-on: macos-15
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { id: "01", title: "Repository inventory", check: "inventory" }
+          - { id: "02", title: "C/C++ source inventory", check: "cpp" }
+          - { id: "03", title: "Android NDK build config", check: "ndk" }
+          - { id: "04", title: "JNI entry points", check: "jni" }
+          - { id: "05", title: "EGL/GLES rendering dependencies", check: "render" }
+          - { id: "06", title: "Inline hook libraries", check: "hooks" }
+          - { id: "07", title: "Android memory APIs/pattern scan", check: "memory" }
+          - { id: "08", title: "ESP/box/name feature code", check: "esp" }
+          - { id: "09", title: "Skeleton/animation code", check: "skeleton" }
+          - { id: "10", title: "Player mutation features", check: "player" }
+          - { id: "11", title: "World/time features", check: "world" }
+          - { id: "12", title: "RakNet/network code", check: "network" }
+          - { id: "13", title: "ARM architecture guards", check: "arch" }
+          - { id: "14", title: "iOS API/framework source", check: "iosapi" }
+          - { id: "15", title: "iOS component unit tests", check: "test" }
+          - { id: "16", title: "Framework build script", check: "framework" }
+          - { id: "17", title: "IPA packaging script", check: "package" }
+          - { id: "18", title: "IPA verification script", check: "verify" }
+          - { id: "19", title: "BrBase plist and Mach-O", check: "app" }
+          - { id: "20", title: "Workflow and integration gaps", check: "workflow" }
+
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect source and record findings
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p diagnostic
+          REPORT="diagnostic/check-${{ matrix.id }}-${{ matrix.check }}.txt"
+          echo "Check ${{ matrix.id }}: ${{ matrix.title }}" | tee "$REPORT"
+          echo "Commit: $GITHUB_SHA" | tee -a "$REPORT"
+          case "${{ matrix.check }}" in
+            inventory) find . -type f ! -path './.git/*' | tee -a "$REPORT";;
+            cpp) find . -type f \( -name '*.cpp' -o -name '*.c' -o -name '*.h' -o -name '*.hpp' -o -name '*.mm' -o -name '*.m' -o -name '*.swift' \) ! -path './BlackRussia/BrBase.app/*' | sort | tee -a "$REPORT";;
+            ndk) for f in Android.mk Application.mk; do test -f "$f" && echo "FOUND $f" || echo "MISSING $f"; done | tee -a "$REPORT"; sed -n '1,220p' Android.mk Application.mk 2>/dev/null | tee -a "$REPORT";;
+            jni) grep -RInE 'JNI_OnLoad|JNIEXPORT|Java_[A-Za-z0-9_]+|jni.h' --include='*.cpp' --include='*.h' . --exclude-dir=BrBase.app 2>/dev/null | head -250 | tee -a "$REPORT" || true;;
+            render) grep -RInE 'eglSwapBuffers|EGL|GLES|gl[A-Z][A-Za-z0-9_]*\(' --include='*.cpp' --include='*.h' . --exclude-dir=BrBase.app 2>/dev/null | head -250 | tee -a "$REPORT" || true;;
+            hooks) grep -RInE 'Dobby|Substrate|And64InlineHook|MSHook|A64Hook|hook_function' --include='*.cpp' --include='*.h' . --exclude-dir=BrBase.app 2>/dev/null | head -250 | tee -a "$REPORT" || true;;
+            memory) grep -RInE '/proc/self/maps|dlopen|dlsym|mmap|uintptr_t|pattern|signature|scan' --include='*.cpp' --include='*.h' . --exclude-dir=BrBase.app 2>/dev/null | head -300 | tee -a "$REPORT" || true;;
+            esp) grep -RInE 'ESP|WorldToScreen|world_to_screen|skeleton|box|nickname|nick|skin.?id|player.?id' --include='*.cpp' --include='*.h' . --exclude-dir=BrBase.app 2>/dev/null | head -300 | tee -a "$REPORT" || true;;
+            skeleton) grep -RInE 'RpHAnimHierarchy|pMatrixArray|bone|Bone|skeleton|anim|DFS|Frame' --include='*.cpp' --include='*.h' . --exclude-dir=BrBase.app 2>/dev/null | head -300 | tee -a "$REPORT" || true;;
+            player) grep -RInE 'god.?mode|invulner|health|hp|stamina|fly|underwater|jump|CPed|CPhysical' --include='*.cpp' --include='*.h' . --exclude-dir=BrBase.app 2>/dev/null | head -300 | tee -a "$REPORT" || true;;
+            world) grep -RInE 'time.?cycle|freeze.?time|hour|minute|clock|world|vehicle|tuning' --include='*.cpp' --include='*.h' . --exclude-dir=BrBase.app 2>/dev/null | head -300 | tee -a "$REPORT" || true;;
+            network) grep -RInE 'RakNet|RPC|send|receive|packet|network|net.?hook' --include='*.cpp' --include='*.h' . --exclude-dir=BrBase.app 2>/dev/null | head -300 | tee -a "$REPORT" || true;;
+            arch) grep -RInE '__aarch64__|__arm__|arm64-v8a|armeabi-v7a|ABI|architecture' --include='*.cpp' --include='*.h' --include='*.mk' . --exclude-dir=BrBase.app 2>/dev/null | head -300 | tee -a "$REPORT" || true;;
+            iosapi) for f in IOS/OneShotIOS.cpp IOS/OneShotIOS.h; do test -f "$f" && echo "FOUND $f" || echo "MISSING $f"; done | tee -a "$REPORT"; sed -n '1,280p' IOS/OneShotIOS.cpp IOS/OneShotIOS.h 2>/dev/null | tee -a "$REPORT";;
+            test) if test -f tests/test-ios-component.cpp; then clang++ -std=c++17 -Wall -Wextra -Werror IOS/OneShotIOS.cpp tests/test-ios-component.cpp -o diagnostic/ios-test && ./diagnostic/ios-test 2>&1 | tee -a "$REPORT"; else echo "MISSING tests/test-ios-component.cpp" | tee -a "$REPORT"; fi;;
+            framework) test -f scripts/build-ios-component.sh && sed -n '1,260p' scripts/build-ios-component.sh | tee -a "$REPORT" || echo "MISSING build script" | tee -a "$REPORT";;
+            package) test -f scripts/package-ipa.sh && sed -n '1,300p' scripts/package-ipa.sh | tee -a "$REPORT" || echo "MISSING IPA packaging script" | tee -a "$REPORT";;
+            verify) test -f scripts/verify-ios-artifact.sh && sed -n '1,300p' scripts/verify-ios-artifact.sh | tee -a "$REPORT" || echo "MISSING verification script" | tee -a "$REPORT";;
+            app) if test -f BlackRussia/BrBase.app/Info.plist; then /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' BlackRussia/BrBase.app/Info.plist 2>&1 | tee -a "$REPORT"; /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' BlackRussia/BrBase.app/Info.plist 2>&1 | tee -a "$REPORT"; EXE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' BlackRussia/BrBase.app/Info.plist)"; file "BlackRussia/BrBase.app/$EXE" 2>&1 | tee -a "$REPORT"; else echo "BrBase.app/Info.plist missing" | tee -a "$REPORT"; fi;;
+            workflow) sed -n '1,320p' .github/workflows/ios-build.yml 2>&1 | tee -a "$REPORT"; grep -RInE 'TODO|FIXME|not implemented|not verified|unimplemented|placeholder' IOS scripts tests ANDROID_IOS_AUDIT.md 2>/dev/null | head -300 | tee -a "$REPORT" || true;;
+          esac
+          echo "This job reports findings; absence of a feature is not marked as implemented." | tee -a "$REPORT"
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-diagnostic-${{ matrix.id }}-${{ matrix.check }}
+          path: diagnostic/*.txt
+          if-no-files-found: warn
