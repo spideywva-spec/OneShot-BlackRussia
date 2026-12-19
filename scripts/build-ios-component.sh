@@ -19,9 +19,12 @@ mkdir -p "$FRAMEWORK/Headers" "$FRAMEWORK/Modules"
   -install_name "@rpath/OneShotIOS.framework/OneShotIOS" \
   -dynamiclib \
   -framework Foundation \
+  -framework UIKit \
+  -framework ObjectiveC \
   -Xlinker -rpath -Xlinker @executable_path/Frameworks \
   "$ROOT/IOS/OneShotIOS.cpp" \
   "$ROOT/IOS/OneShotOverlay.cpp" \
+  "$ROOT/IOS/OneShotFloatingMenu.mm" \
   -o "$FRAMEWORK/OneShotIOS"
 
 cp "$ROOT/IOS/OneShotIOS.h" "$FRAMEWORK/Headers/"
