@@ -1,6 +1,7 @@
 #import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
 #import <objc/runtime.h>
+#import "OneShotIOS.h"
 
 // Native floating OneShot panel prototype. This renders UI only; feature switches
 // are intentionally not connected to BrBase memory or game hooks yet.
@@ -58,26 +59,26 @@
     title.font = [UIFont boldSystemFontOfSize:17];
     [self.panel addSubview:title];
 
-    NSArray *items = @[@"ESP Player", @"ESP Vehicle", @"Aim Assist", @"Fly / NoClip", @"Invulnerability", @"Teleport"];
+    NSArray *items = @[@"Overlay API", @"World → Screen", @"ESP Player", @"ESP Vehicle", @"Aim Assist", @"Fly / NoClip", @"Invulnerability", @"Teleport"];
     for (NSUInteger i=0; i<items.count; ++i) {
-        UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(16, 48+i*39, width-90, 30)];
+        UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(16, 48+i*31, width-90, 30)];
         label.text = items[i];
         label.textColor = [UIColor colorWithWhite:0.92 alpha:1];
         label.font = [UIFont systemFontOfSize:14];
         [self.panel addSubview:label];
-        UISwitch *toggle = [[UISwitch alloc] initWithFrame:CGRectMake(width-66, 48+i*39, 50, 30)];
+        UISwitch *toggle = [[UISwitch alloc] initWithFrame:CGRectMake(width-66, 48+i*31, 50, 30)];
         toggle.transform = CGAffineTransformMakeScale(0.78,0.78);
         toggle.on = NO;
         toggle.enabled = NO; // no game-side iOS handlers have been mapped
         [self.panel addSubview:toggle];
     }
-    UILabel *status = [[UILabel alloc] initWithFrame:CGRectMake(16, 286, width-32, 18)];
-    status.text = @"UI preview — game hooks not linked";
+    UILabel *status = [[UILabel alloc] initWithFrame:CGRectMake(16, 304, width-32, 18)];
+    status.text = @"API flags only • game hooks not linked";
     status.textColor = [UIColor colorWithRed:1 green:0.72 blue:0.25 alpha:1];
     status.font = [UIFont systemFontOfSize:11];
     [self.panel addSubview:status];
 }
-- (void)dragBubble:(UIPanGestureRecognizer *)gesture {
+- (void)featureSwitchChanged:(UISwitch *)sender {\n    OneShotFeature feature = sender.tag == 0 ? ONESHOT_FEATURE_OVERLAY : ONESHOT_FEATURE_WORLD_TO_SCREEN;\n    if (!oneshot_ios_set_feature(feature, sender.isOn)) {\n        sender.on = NO;\n    }\n}\n- (void)dragBubble:(UIPanGestureRecognizer *)gesture {
     CGPoint delta = [gesture translationInView:self.view];
     CGPoint center = self.bubble.center;
     center.x += delta.x; center.y += delta.y;
