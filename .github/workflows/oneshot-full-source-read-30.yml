@@ -1,0 +1,69 @@
+name: OneShot Full Source Read Audit (30 shards)
+on:
+  workflow_dispatch:
+  push:
+    branches: [features/ios-client]
+    paths:
+      - '**'
+jobs:
+  full-repo-source-read:
+    name: Read and archive all text files shard ${{ matrix.shard }}/30
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: features/ios-client
+          fetch-depth: 1
+      - name: Enumerate every tracked path and read this shard's text files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p audit
+          git ls-files -z | sort -z > audit/all-tracked-paths.bin
+          python3 - <<'PY'
+          import os, subprocess, pathlib, hashlib
+          shard=int(os.environ["SHARD"]); total=30
+          paths=subprocess.check_output(["git","ls-files","-z"]).decode().split("\0")
+          paths=[p for p in paths if p]
+          paths.sort()
+          # Include all source/config/docs/scripts and small textual assets; binaries are identified and hashed.
+          textual=[]
+          binary=[]
+          for p in paths:
+              try:
+                  data=pathlib.Path(p).read_bytes()
+              except Exception as e:
+                  binary.append((p,"READ_ERROR:"+str(e))); continue
+              if b"\0" in data[:8192]:
+                  binary.append((p,"BINARY",len(data),hashlib.sha256(data).hexdigest()))
+              else:
+                  textual.append((p,data))
+          selected=[x for i,x in enumerate(textual) if i%total==shard]
+          out=pathlib.Path("audit/shard-%02d-full-read.txt"%shard)
+          with out.open("w",encoding="utf-8",errors="replace") as f:
+              f.write(f"REPO=spideywva-spec/OneShot-BlackRussia BRANCH=features/ios-client SHARD={shard}/{total}\n")
+              f.write(f"TRACKED_FILES={len(paths)} TEXT_FILES={len(textual)} BINARY_FILES={len(binary)} SHARD_TEXT_FILES={len(selected)}\n")
+              for p,data in selected:
+                  f.write("\n"+"="*100+"\nFILE: "+p+"\nBYTES: "+str(len(data))+" SHA256: "+hashlib.sha256(data).hexdigest()+"\n"+"="*100+"\n")
+                  f.write(data.decode("utf-8",errors="replace"))
+                  if not data.endswith(b"\n"): f.write("\n")
+          with open("audit/binary-inventory.txt","w") as f:
+              for row in binary: f.write(repr(row)+"\n")
+          print(f"Read complete: {len(selected)} text files; full text saved in artifact.")
+          print(f"Tracked total={len(paths)} text={len(textual)} binary/opaque={len(binary)}")
+          for p,data in selected:
+              print(f"READ {p} | {len(data)} bytes | {len(data.splitlines())} lines | sha256={hashlib.sha256(data).hexdigest()}")
+          PY
+        env:
+          SHARD: ${{ matrix.shard }}
+      - name: Upload full text content and binary inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: oneshot-source-read-shard-${{ matrix.shard }}
+          path: audit/
+          retention-days: 14
+          if-no-files-found: error
