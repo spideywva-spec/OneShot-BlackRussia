@@ -1,0 +1,58 @@
+name: Server IP & Connection Check
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_host:
+        description: "Server hostname or IP"
+        required: true
+        type: string
+        default: "195.18.27.226"
+      server_port:
+        description: "Server port"
+        required: true
+        type: string
+        default: "2789"
+
+permissions:
+  contents: read
+
+jobs:
+  network-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Show GitHub runner public IP
+        run: |
+          echo "Runner public IP:"
+          curl -fsS --max-time 10 https://api.ipify.org || echo "Could not retrieve public IP"
+
+      - name: Resolve server and test TCP connection
+        env:
+          SERVER_HOST: ${{ inputs.server_host }}
+          SERVER_PORT: ${{ inputs.server_port }}
+        run: |
+          python3 - <<'PY'
+          import os, socket, sys
+          host = os.environ["SERVER_HOST"].strip()
+          port_text = os.environ["SERVER_PORT"].strip()
+          try:
+              port = int(port_text)
+              if not host or not 1 <= port <= 65535:
+                  raise ValueError("Host is empty or port is outside 1..65535")
+              print(f"Target: {host}:{port}")
+              addresses = sorted({item[4][0] for item in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)})
+              print("DNS/IP resolution:")
+              for address in addresses:
+                  print(f"  {address}")
+              print("TCP connection test (5 sec timeout):")
+              try:
+                  with socket.create_connection((host, port), timeout=5):
+                      print(f"  SUCCESS: TCP port {port} is reachable")
+              except OSError as exc:
+                  print(f"  FAILED: {exc}")
+                  sys.exit(1)
+          except Exception as exc:
+              print(f"ERROR: {exc}")
+              sys.exit(2)
+          PY
