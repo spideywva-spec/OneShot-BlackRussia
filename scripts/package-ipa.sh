@@ -101,7 +101,9 @@ fi
 # Embed a real LC_LOAD_DYLIB dependency. Merely copying a framework into the
 # bundle does not cause iOS to load it.
 if ! otool -L "$BIN" | grep -Fq "$LOAD_NAME"; then
-  "$INSERT_DYLIB_TOOL" --all-yes --inplace --strip-codesig "$LOAD_NAME" "$BIN"
+  # Refuse to overwrite non-zero Mach-O header bytes when there is no room for a new load command.
+  # A negative response keeps the original executable copy intact and fails this package step.
+  printf "n\\n" | "$INSERT_DYLIB_TOOL" --inplace --strip-codesig "$LOAD_NAME" "$BIN"
 fi
 otool -L "$BIN" | grep -Fq "$LOAD_NAME" || {
   echo "ERROR: OneShotIOS LC_LOAD_DYLIB was not added to BrBase." >&2
