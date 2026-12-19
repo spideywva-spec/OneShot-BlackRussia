@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+APP_SOURCE="${1:-}"
+OUT="${2:-$ROOT/build/ipa}"
+FRAMEWORK="${3:-$ROOT/build/ios/OneShotIOS.framework}"
+
+if [[ -z "$APP_SOURCE" || ! -d "$APP_SOURCE" ]]; then
+  echo "ERROR: original BrBase.app is missing." >&2
+  echo "Pass BrBase.app explicitly: scripts/package-ipa.sh /path/to/BrBase.app build/ipa" >&2
+  exit 42
+fi
+
+command -v plutil >/dev/null
+command -v codesign >/dev/null
+command -v install_name_tool >/dev/null
+
+mkdir -p "$OUT/Payload" "$OUT/artifacts"
+rm -rf "$OUT/Payload/BrBase.app"
+find "$APP_SOURCE" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$OUT/artifacts/BrBase-original-app-tree.sha256"
+cp -a "$APP_SOURCE" "$OUT/Payload/BrBase.app"
+APP="$OUT/Payload/BrBase.app"
+
+if [[ ! -d "$FRAMEWORK" ]]; then
+  echo "ERROR: OneShotIOS.framework is missing: $FRAMEWORK" >&2
+  exit 43
+fi
+
+mkdir -p "$APP/Frameworks"
+rm -rf "$APP/Frameworks/OneShotIOS.framework"
+cp -a "$FRAMEWORK" "$APP/Frameworks/"
+
+plutil -replace CFBundleIdentifier -string com.blackhub.bronline "$APP/Info.plist"
+plutil -replace CFBundleShortVersionString -string 1.107.0 "$APP/Info.plist"
+plutil -replace CFBundleVersion -string 1163 "$APP/Info.plist"
+plutil -replace MinimumOSVersion -string 15.0 "$APP/Info.plist"
+
+EXECUTABLE="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Info.plist")"
+BIN="$APP/$EXECUTABLE"
+if [[ ! -f "$BIN" ]]; then
+  echo "ERROR: app executable not found: $BIN" >&2
+  exit 44
+fi
+
+install_name_tool -add_rpath "@executable_path/Frameworks" "$BIN" 2>/dev/null || true
+install_name_tool -add_dylib "@rpath/OneShotIOS.framework/OneShotIOS" "$BIN" 2>/dev/null || true
+
+find "$APP" -type f -print0 | sort -z | xargs -0 shasum -a 256 > "$OUT/artifacts/BrBase-app-tree.sha256"
+shasum -a 256 "$BIN" > "$OUT/artifacts/BrBase-executable.sha256"
+
+if [[ -n "${SIGNING_IDENTITY:-}" ]]; then
+  if [[ -z "${PROVISIONING_PROFILE:-}" || ! -f "${PROVISIONING_PROFILE}" ]]; then
+    echo "ERROR: SIGNING_IDENTITY requires PROVISIONING_PROFILE." >&2
+    exit 45
+  fi
+  PROFILE_DIR="$OUT/embedded-profile"
+  mkdir -p "$PROFILE_DIR"
+  cp "$PROVISIONING_PROFILE" "$APP/embedded.mobileprovision"
+  codesign --force --deep --sign "$SIGNING_IDENTITY" \
+    --preserve-metadata=identifier,entitlements,flags "$APP/Frameworks/OneShotIOS.framework"
+  if [[ -n "${ENTITLEMENTS_FILE:-}" && -f "$ENTITLEMENTS_FILE" ]]; then
+    codesign --force --deep --sign "$SIGNING_IDENTITY" \
+      --entitlements "$ENTITLEMENTS_FILE" "$APP"
+  else
+    codesign --force --deep --sign "$SIGNING_IDENTITY" "$APP"
+  fi
+  codesign --verify --deep --strict "$APP"
+  echo "SIGNED=1" > "$OUT/artifacts/signing.txt"
+else
+  echo "SIGNED=0" > "$OUT/artifacts/signing.txt"
+  echo "WARNING: IPA is unsigned and will not install on a normal device." >&2
+fi
+
+rm -f "$OUT/BrBase.ipa"
+(cd "$OUT" && zip -qry "BrBase.ipa" "Payload")
+echo "$OUT/BrBase.ipa"

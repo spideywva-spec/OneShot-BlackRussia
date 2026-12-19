@@ -3,3 +3,9 @@
 libs/
 obj/
 jni/
+.vscode/
+build/
+DerivedData/
+*.xcarchive
+*.ipa
+*.xcuserdatad

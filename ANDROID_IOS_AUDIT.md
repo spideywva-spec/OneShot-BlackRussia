@@ -1,0 +1,67 @@
+# Android to iOS audit
+
+## Preserved repository assets
+
+- The Android implementation remains in place and is not renamed or replaced.
+- No original `BrBase.app` is present in this repository checkout. It must be supplied at `BrBase/BrBase.app` or by workflow input.
+- The packaging script refuses to build an IPA when the original app bundle is absent.
+
+## Android dependencies found
+
+| Area | Android implementation | iOS replacement |
+|---|---|---|
+| Entry point | JNI exports and class names | Native C export / host app integration |
+| Rendering | EGL and `eglSwapBuffers` hook | Metal-compatible host integration and matrix helper |
+| Graphics API | OpenGL ES 1/2/3 backend | No OpenGL ES dependency in native component |
+| Inline hooks | Dobby, Substrate, And64InlineHook | Not remapped; require BrBase symbols and runtime verification |
+| Process memory | `/proc/self/maps`, dlopen/dlsym, fixed offsets | iOS `dyld` image discovery only; game offsets remain unknown |
+| Network | Android ARM64 RakNet/RPC offsets | No iOS packets or RPC offsets are assumed |
+| Threading | Android pthread + JNI callback thread | Atomic/mutex state and host frame callback model |
+
+## Runtime compatibility
+
+- iOS target architecture: arm64.
+- Deployment target: iOS 15.0.
+- Bundle ID: `com.blackhub.bronline`.
+- Version/build: `1.107.0` / `1163`.
+- Android `.so` files are never copied or renamed to `.dylib`.
+- The native component is a separate arm64 framework.
+
+## Implemented
+
+- Native C/C++ API with initialization and feature gating.
+- Column-major matrix world-to-screen helper.
+- iOS main-image discovery through `dyld`.
+- Host-independent framework build script.
+- Framework and app packaging/verification scripts.
+- macOS GitHub Actions build and artifact upload.
+- Explicit signed/unsigned packaging states.
+
+## Not implemented or not verified
+
+- No `BrBase.app` binary or Mach-O executable was available for symbol/audit work.
+- No iOS Black Russia offsets or Mach-O symbols were extracted.
+- ESP, skeleton, vehicle, ped, camera, player pools, and world mutations are not claimed working.
+- Android Dobby/Substrate/EGL hooks cannot be reused on iOS.
+- RakNet send/receive hooks and RPC bodies have no iOS mapping.
+- Metal overlay rendering has no verified host frame callback or game-layer integration.
+- APP launch loading is packaging-level only until the original executable and host integration are inspected.
+
+## Android feature audit
+
+| Android feature | iOS status |
+|---|---|
+| ESP/boxes/lines | Not implemented |
+| Skeleton | Not implemented |
+| World-to-screen math | Portable helper implemented |
+| Invulnerability/stamina | Not implemented |
+| Fly/water/jump/vehicles | Not implemented |
+| Time controls | Not implemented |
+| Chat/RakNet/RPC | Not remapped |
+| Aimbot/damage/bot functions | Not remapped |
+
+## IPA and signing
+
+An IPA is created only when the original `BrBase.app` exists and passes executable validation.
+Unsigned packaging produces a ZIP-shaped IPA that is not installable on a normal iOS device.
+Installation requires Apple signing and a matching provisioning profile. Secrets are supplied only through GitHub Actions secrets and are not written to the repository or logs.
