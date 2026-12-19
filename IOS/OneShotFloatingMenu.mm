@@ -78,7 +78,13 @@
     status.font = [UIFont systemFontOfSize:11];
     [self.panel addSubview:status];
 }
-- (void)featureSwitchChanged:(UISwitch *)sender {\n    OneShotFeature feature = sender.tag == 0 ? ONESHOT_FEATURE_OVERLAY : ONESHOT_FEATURE_WORLD_TO_SCREEN;\n    if (!oneshot_ios_set_feature(feature, sender.isOn)) {\n        sender.on = NO;\n    }\n}\n- (void)dragBubble:(UIPanGestureRecognizer *)gesture {
+- (void)featureSwitchChanged:(UISwitch *)sender {
+    OneShotFeature feature = sender.tag == 0 ? ONESHOT_FEATURE_OVERLAY : ONESHOT_FEATURE_WORLD_TO_SCREEN;
+    if (!oneshot_ios_set_feature(feature, sender.isOn)) {
+        sender.on = NO;
+    }
+}
+- (void)dragBubble:(UIPanGestureRecognizer *)gesture {
     CGPoint delta = [gesture translationInView:self.view];
     CGPoint center = self.bubble.center;
     center.x += delta.x; center.y += delta.y;
