@@ -67,3 +67,15 @@
 An IPA is created only when the original `BrBase.app` exists and passes executable validation.
 Unsigned packaging produces a ZIP-shaped IPA that is not installable on a normal iOS device.
 Installation requires Apple signing and a matching provisioning profile. Secrets are supplied only through GitHub Actions secrets and are not written to the repository or logs.
+
+
+## Verification update (2026-12-19)
+
+- Repository branch audited: `features/ios-client`; source contains the original Android arm64 implementation and a separate iOS framework source tree.
+- `BlackRussia/BrBase.app` is present in the branch tree. The bundle includes its original Info.plist, executable path, app resources, and code-signature directory. The import workflow completed successfully (run 50468850779).
+- The current iOS Actions run (50470039277) ended as `action_required`; it did not produce a build result or artifact. This is an approval/runner gate, not evidence of a compiler failure.
+- The iOS component is currently a small host API: feature-bit gating, a matrix world-to-screen helper, and dyld main-image-name/address discovery. It is not an injected game module and does not yet render an overlay or bind to BrBase game objects.
+- The existing native test covers only API initialization and identity-matrix projection. Additional invalid-feature, zero-viewport, and zero-`w` cases are added with this update.
+- IPA verification is strengthened to require arm64 for both app and framework, expected bundle metadata, framework linkage, Frameworks rpath, and a valid signature when a real signing identity is present.
+- Security finding: the imported app Info.plist contains a credential-like CDN field. Because the repository is public, treat that value as exposed and rotate it with the service owner. The original app bundle is left untouched; do not copy the credential into new source files, logs, or documentation. Packaging must not be represented as security-clean until this is remediated.
+- No Android game hook, RakNet/RPC hook, Metal rendering callback, ESP, skeleton, player/world mutation, or gameplay feature is verified on iOS. These remain explicitly unimplemented.
