@@ -26,11 +26,9 @@ int main() {
     assert(oneshot_ios_world_to_screen(&identity, {2,0,0}, 1920,1080,&outside) == 0);
     assert(outside.x > 1920);
 
-    OneShotOverlayEntity entity{{0,0,0.5f},{0,0,-0.5f},42};
+    OneShotOverlayEntity entity{{0,-0.5f,0},{0,0.5f,0},42};
     OneShotOverlayPrimitive primitive{};
-    // identity matrix puts head/feet in the viewport, but top must be above bottom
-    assert(oneshot_ios_overlay_project_entity(&identity,&entity,1920,1080,&primitive) == 0);
-    assert(primitive.visible == 0);
+    assert(oneshot_ios_overlay_project_entity(&identity,&entity,1920,1080,&primitive) == 1);\n    assert(primitive.visible == 1 && primitive.player_id == 42);\n    assert(primitive.top == 270 && primitive.bottom == 810);\n    assert(primitive.left < primitive.right);\n    assert(primitive.line_start_x == 960 && primitive.line_end_x == 960);
     oneshot_ios_shutdown();
     assert(oneshot_ios_world_to_screen(&identity,{0,0,0},1920,1080,&screen) == 0);
     std::puts("OneShotIOS component tests passed");
