@@ -1,5 +1,6 @@
 #import <UIKit/UIKit.h>
 #import <dispatch/dispatch.h>
+#import <objc/runtime.h>
 
 // Native floating OneShot panel prototype. This renders UI only; feature switches
 // are intentionally not connected to BrBase memory or game hooks yet.
