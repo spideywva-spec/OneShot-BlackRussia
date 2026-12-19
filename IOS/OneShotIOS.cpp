@@ -6,6 +6,7 @@
 #include <mutex>
 
 #if defined(__APPLE__)
+#include <TargetConditionals.h>
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #endif
@@ -138,7 +139,7 @@ extern "C" uint32_t oneshot_ios_api_version(void) {
     return 0x01070000u;
 }
 
-#if defined(__APPLE__)
+#if defined(__APPLE__) && TARGET_OS_IOS
 extern "C" void oneshot_ios_show_floating_menu(void);
 __attribute__((constructor))
 static void oneshot_ios_framework_init(void) {
