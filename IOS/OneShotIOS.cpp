@@ -139,8 +139,10 @@ extern "C" uint32_t oneshot_ios_api_version(void) {
 }
 
 #if defined(__APPLE__)
+extern "C" void oneshot_ios_show_floating_menu(void);
 __attribute__((constructor))
 static void oneshot_ios_framework_init(void) {
     oneshot_ios_init();
+    oneshot_ios_show_floating_menu();
 }
 #endif
