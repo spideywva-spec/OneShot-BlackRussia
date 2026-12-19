@@ -1,0 +1,31 @@
+name: Sync fork with upstream OneShot-BlackRussia
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/sync-upstream.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Clone upstream and replace fork contents
+        run: |
+          git clone --depth 1 https://github.com/mazerc0de/OneShot-BlackRussia.git /tmp/upstream
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a /tmp/upstream/. .
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Sync fork with mazerc0de/OneShot-BlackRussia" || echo "No changes to commit"
+          git push origin HEAD:main --force
