@@ -27,7 +27,4 @@ cp "$ROOT/IOS/OneShotIOS.h" "$FRAMEWORK/Headers/"
 cp "$ROOT/IOS/module.modulemap" "$FRAMEWORK/Modules/"
 cp "$ROOT/IOS/Info.plist" "$FRAMEWORK/Info.plist"
 
-plutil -replace CFBundleSupportedPlatforms -array iPhoneOS "$FRAMEWORK/Info.plist"
-plutil -replace UIRequiredDeviceCapabilities -array arm64 "$FRAMEWORK/Info.plist"
-
 echo "$FRAMEWORK"
