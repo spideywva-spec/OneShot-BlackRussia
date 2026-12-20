@@ -21,21 +21,35 @@ function parseQuestion(buf) {
   if (p + 4 > buf.length) return null;
   return { name: labels.join(".").toLowerCase(), type: buf.readUInt16BE(p), end: p + 4 };
 }
+function isTarget(name) {
+  return name === TARGET_DOMAIN || name.endsWith("." + TARGET_DOMAIN);
+}
+function responseHeader(query, answerCount) {
+  const header = Buffer.from(query.subarray(0, 12));
+  header.writeUInt16BE((query.readUInt16BE(2) | 0x8000 | 0x0080) & ~0x0200, 2);
+  header.writeUInt16BE(1, 4);
+  header.writeUInt16BE(answerCount, 6);
+  header.writeUInt16BE(0, 8);
+  header.writeUInt16BE(0, 10);
+  return header;
+}
 function answerA(query, ip) {
   const q = parseQuestion(query);
   if (!q) throw new Error("Malformed DNS query");
   const octets = ip.split(".").map(Number);
   if (octets.length !== 4 || octets.some(n => !Number.isInteger(n) || n < 0 || n > 255)) throw new Error("TARGET_IPV4 must be IPv4");
-  const header = Buffer.from(query.subarray(0, 12));
-  header.writeUInt16BE((query.readUInt16BE(2) | 0x8000 | 0x0080) & ~0x0200, 2); // response, recursion available
-  header.writeUInt16BE(1, 6); // one answer
-  header.writeUInt16BE(0, 8); header.writeUInt16BE(0, 10);
+  const header = responseHeader(query, 1);
   const question = query.subarray(12, q.end);
   const rr = Buffer.alloc(16);
   rr.writeUInt16BE(0xc00c, 0); rr.writeUInt16BE(1, 2); rr.writeUInt16BE(1, 4);
   rr.writeUInt32BE(Math.max(1, TTL), 6); rr.writeUInt16BE(4, 10);
   Buffer.from(octets).copy(rr, 12);
   return Buffer.concat([header, question, rr]);
+}
+function emptyAAAA(query) {
+  const q = parseQuestion(query);
+  if (!q) throw new Error("Malformed DNS query");
+  return Buffer.concat([responseHeader(query, 0), query.subarray(12, q.end)]);
 }
 async function upstream(query) {
   const url = UPSTREAM_DOH + "?dns=" + query.toString("base64url");
@@ -58,8 +72,15 @@ const server = http.createServer(async (req, res) => {
       query = Buffer.concat(chunks);
     } else { res.writeHead(405, {allow:"GET, POST"}); return res.end(); }
     const q = parseQuestion(query);
-    if (q && q.name === TARGET_DOMAIN && q.type === 1) {
+    if (q && isTarget(q.name) && q.type === 1) {
       const out = answerA(query, TARGET_IPV4);
+      res.writeHead(200, {"content-type":"application/dns-message","cache-control":`public, max-age=${TTL}`});
+      return res.end(out);
+    }
+    // Match FunRussia's IPv4-only game routing: avoid an upstream AAAA answer
+    // sending iOS to the official IPv6 endpoint instead of our custom IPv4.
+    if (q && isTarget(q.name) && q.type === 28) {
+      const out = emptyAAAA(query);
       res.writeHead(200, {"content-type":"application/dns-message","cache-control":`public, max-age=${TTL}`});
       return res.end(out);
     }
